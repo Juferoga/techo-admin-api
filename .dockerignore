@@ -1,0 +1,7 @@
+*
+!LICENSE
+!pom.xml
+!src/main/**/*.java
+!src/main/resources/application.properties
+!src/test/**/*.java
+!openapi/openapi.yaml

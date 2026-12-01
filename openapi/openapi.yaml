@@ -1,0 +1,788 @@
+openapi: 3.0.3
+info:
+  title: techo-admin-api
+  version: 0.1.0
+  description: >-
+    API de la consola de administración. Todas las rutas, salvo /health y /metrics, exigen la identidad de una persona
+    del grupo admins. La identidad llega del gateway (cabeceras Remote-*) o del token firmado del balanceador
+    (x-amzn-oidc-data), según el ambiente. Sin identidad la respuesta es 401 y, sin el grupo, 403. Los rechazos de
+    dominio de los servicios (400, 404, 409 y 422) se devuelven con su code, detail y errors; los demás fallos de una
+    dependencia salen como UPSTREAM_ERROR con 502 o 503.
+  license:
+    name: GPL-2.0-only
+    url: https://spdx.org/licenses/GPL-2.0-only.html
+servers:
+  - url: /
+tags:
+  - name: consola
+  - name: contracts
+  - name: payments
+  - name: maintenance
+  - name: operacion
+paths:
+  /health:
+    get:
+      tags: [operacion]
+      operationId: getHealth
+      summary: Estado del servicio
+      responses:
+        "200":
+          description: El servicio responde
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [UP]}
+  /metrics:
+    get:
+      tags: [operacion]
+      operationId: getMetrics
+      summary: Métricas en formato Prometheus
+      responses:
+        "200":
+          description: Métricas
+          content:
+            text/plain:
+              schema: {type: string}
+  /session:
+    get:
+      tags: [consola]
+      operationId: getSession
+      summary: Persona que usa la consola
+      responses:
+        "200": {description: Sesión, content: {application/json: {schema: {$ref: "#/components/schemas/Session"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /dashboard:
+    get:
+      tags: [consola]
+      operationId: getDashboard
+      summary: Resumen de unidades, mora y mantenimiento
+      responses:
+        "200": {description: Resumen, content: {application/json: {schema: {$ref: "#/components/schemas/Dashboard"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /users:
+    get:
+      tags: [consola]
+      operationId: listUsers
+      summary: Usuarios del directorio, ordenados por userId
+      parameters:
+        - {name: group, in: query, schema: {type: string}}
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/Size"}
+      responses:
+        "200": {description: Usuarios, content: {application/json: {schema: {$ref: "#/components/schemas/UserPage"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /buildings:
+    get:
+      tags: [contracts]
+      operationId: listBuildings
+      parameters:
+        - {$ref: "#/components/parameters/OwnerUserId"}
+        - {$ref: "#/components/parameters/Campus"}
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/Size"}
+      responses:
+        "200": {description: Edificios, content: {application/json: {schema: {$ref: "#/components/schemas/BuildingPage"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+    post:
+      tags: [contracts]
+      operationId: createBuilding
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/BuildingInput"}}}}
+      responses:
+        "201": {description: Edificio creado, content: {application/json: {schema: {$ref: "#/components/schemas/Building"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /buildings/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      tags: [contracts]
+      operationId: getBuilding
+      responses:
+        "200": {description: Edificio, content: {application/json: {schema: {$ref: "#/components/schemas/Building"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+    put:
+      tags: [contracts]
+      operationId: replaceBuilding
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/BuildingInput"}}}}
+      responses:
+        "200": {description: Edificio, content: {application/json: {schema: {$ref: "#/components/schemas/Building"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /units:
+    get:
+      tags: [contracts]
+      operationId: listUnits
+      parameters:
+        - {name: buildingId, in: query, schema: {type: string, format: uuid}}
+        - {$ref: "#/components/parameters/OwnerUserId"}
+        - {name: status, in: query, schema: {$ref: "#/components/schemas/UnitStatus"}}
+        - {name: type, in: query, schema: {$ref: "#/components/schemas/UnitType"}}
+        - {$ref: "#/components/parameters/Campus"}
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/Size"}
+      responses:
+        "200": {description: Unidades, content: {application/json: {schema: {$ref: "#/components/schemas/UnitPage"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+    post:
+      tags: [contracts]
+      operationId: createUnit
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UnitInput"}}}}
+      responses:
+        "201": {description: Unidad creada, content: {application/json: {schema: {$ref: "#/components/schemas/Unit"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /units/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      tags: [contracts]
+      operationId: getUnit
+      responses:
+        "200": {description: Unidad con fotos, content: {application/json: {schema: {$ref: "#/components/schemas/UnitDetail"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+    put:
+      tags: [contracts]
+      operationId: replaceUnit
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UnitUpdate"}}}}
+      responses:
+        "200": {description: Unidad, content: {application/json: {schema: {$ref: "#/components/schemas/Unit"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /units/{id}/status:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    put:
+      tags: [contracts]
+      operationId: replaceUnitStatus
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UnitStatusInput"}}}}
+      responses:
+        "200": {description: Unidad, content: {application/json: {schema: {$ref: "#/components/schemas/Unit"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /units/{id}/photos/upload-url:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      tags: [contracts]
+      operationId: createUnitPhotoUploadUrl
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UploadInput"}}}}
+      responses:
+        "200": {description: URL de carga, content: {application/json: {schema: {$ref: "#/components/schemas/Upload"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /units/{id}/photos:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      tags: [contracts]
+      operationId: addUnitPhoto
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/PhotoInput"}}}}
+      responses:
+        "201": {description: Foto registrada, content: {application/json: {schema: {$ref: "#/components/schemas/Photo"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /units/{id}/photos/{photoId}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+      - {name: photoId, in: path, required: true, schema: {type: string, format: uuid}}
+    delete:
+      tags: [contracts]
+      operationId: deleteUnitPhoto
+      responses:
+        "204": {description: Foto borrada}
+        default: {$ref: "#/components/responses/Problem"}
+  /leases:
+    get:
+      tags: [contracts]
+      operationId: listLeases
+      parameters:
+        - {$ref: "#/components/parameters/TenantUserId"}
+        - {$ref: "#/components/parameters/OwnerUserId"}
+        - {$ref: "#/components/parameters/UnitId"}
+        - {name: status, in: query, schema: {$ref: "#/components/schemas/LeaseStatus"}}
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/Size"}
+      responses:
+        "200": {description: Contratos, content: {application/json: {schema: {$ref: "#/components/schemas/LeasePage"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+    post:
+      tags: [contracts]
+      operationId: createLease
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/LeaseInput"}}}}
+      responses:
+        "201": {description: Contrato en borrador, content: {application/json: {schema: {$ref: "#/components/schemas/LeaseDetail"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /leases/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      tags: [contracts]
+      operationId: getLease
+      responses:
+        "200": {description: Contrato, content: {application/json: {schema: {$ref: "#/components/schemas/LeaseDetail"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /leases/{id}/activation:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      tags: [contracts]
+      operationId: activateLease
+      responses:
+        "200": {description: Contrato activo, content: {application/json: {schema: {$ref: "#/components/schemas/LeaseDetail"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /leases/{id}/termination:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      tags: [contracts]
+      operationId: terminateLease
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/TerminationInput"}}}}
+      responses:
+        "200": {description: Contrato terminado, content: {application/json: {schema: {$ref: "#/components/schemas/LeaseDetail"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /leases/{id}/rent-increases:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      tags: [contracts]
+      operationId: increaseRent
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/RentIncreaseInput"}}}}
+      responses:
+        "201": {description: Cambio de canon, content: {application/json: {schema: {$ref: "#/components/schemas/RentChange"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /leases/{id}/documents/upload-url:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      tags: [contracts]
+      operationId: createLeaseDocumentUploadUrl
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UploadInput"}}}}
+      responses:
+        "200": {description: URL de carga, content: {application/json: {schema: {$ref: "#/components/schemas/Upload"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /leases/{id}/documents:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      tags: [contracts]
+      operationId: addLeaseDocument
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/DocumentInput"}}}}
+      responses:
+        "201": {description: Documento registrado, content: {application/json: {schema: {$ref: "#/components/schemas/LeaseDocument"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /leases/{id}/documents/{documentId}/download-url:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+      - {name: documentId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [contracts]
+      operationId: getLeaseDocumentDownloadUrl
+      responses:
+        "200": {description: URL de descarga, content: {application/json: {schema: {$ref: "#/components/schemas/DownloadUrl"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /ipc-rates:
+    get:
+      tags: [contracts]
+      operationId: listIpcRates
+      responses:
+        "200": {description: Tasas de IPC, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/IpcRate"}}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /ipc-rates/{year}:
+    parameters:
+      - {name: year, in: path, required: true, schema: {type: integer}}
+    put:
+      tags: [contracts]
+      operationId: replaceIpcRate
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [percentage], properties: {percentage: {type: number}}}}}
+      responses:
+        "200": {description: Tasa de IPC, content: {application/json: {schema: {$ref: "#/components/schemas/IpcRate"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /late-fee-rates:
+    get:
+      tags: [payments]
+      operationId: listLateFeeRates
+      responses:
+        "200": {description: Tasas de mora, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/LateFeeRate"}}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /late-fee-rates/{validFrom}:
+    parameters:
+      - {name: validFrom, in: path, required: true, schema: {type: string, format: date}}
+    put:
+      tags: [payments]
+      operationId: replaceLateFeeRate
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [monthlyRate], properties: {monthlyRate: {type: number, minimum: 0}}}}}
+      responses:
+        "200": {description: Tasa de mora, content: {application/json: {schema: {$ref: "#/components/schemas/LateFeeRate"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /invoices:
+    get:
+      tags: [payments]
+      operationId: listInvoices
+      parameters:
+        - {$ref: "#/components/parameters/TenantUserId"}
+        - {$ref: "#/components/parameters/OwnerUserId"}
+        - {name: leaseId, in: query, schema: {type: string, format: uuid}}
+        - {name: status, in: query, schema: {$ref: "#/components/schemas/InvoiceStatus"}}
+        - {name: period, in: query, schema: {$ref: "#/components/schemas/Period"}}
+        - {name: dueWithinDays, in: query, description: Solo cuentas con saldo, schema: {type: integer}}
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/Size"}
+      responses:
+        "200": {description: Cuentas de cobro, content: {application/json: {schema: {$ref: "#/components/schemas/InvoicePage"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /invoices/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      tags: [payments]
+      operationId: getInvoice
+      responses:
+        "200": {description: Cuenta de cobro, content: {application/json: {schema: {$ref: "#/components/schemas/InvoiceDetail"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /invoices/generation:
+    post:
+      tags: [payments]
+      operationId: generateInvoices
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [period], properties: {period: {$ref: "#/components/schemas/Period"}}}}}
+      responses:
+        "200":
+          description: Resultado de la generación
+          content: {application/json: {schema: {type: object, required: [created, skipped], properties: {created: {type: integer}, skipped: {type: integer}}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /invoices/overdue-evaluation:
+    post:
+      tags: [payments]
+      operationId: evaluateOverdueInvoices
+      requestBody:
+        required: false
+        content: {application/json: {schema: {type: object, properties: {asOf: {type: string, format: date}}}}}
+      responses:
+        "200":
+          description: Resultado de la evaluación de mora
+          content: {application/json: {schema: {type: object, required: [evaluated, overdue], properties: {evaluated: {type: integer}, overdue: {type: integer}}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /maintenance-requests:
+    get:
+      tags: [maintenance]
+      operationId: listMaintenanceRequests
+      parameters:
+        - {$ref: "#/components/parameters/TenantUserId"}
+        - {$ref: "#/components/parameters/OwnerUserId"}
+        - {name: technicianUserId, in: query, schema: {type: string}}
+        - {$ref: "#/components/parameters/UnitId"}
+        - {name: status, in: query, schema: {$ref: "#/components/schemas/RequestStatus"}}
+        - {$ref: "#/components/parameters/Page"}
+        - {$ref: "#/components/parameters/Size"}
+      responses:
+        "200": {description: Solicitudes, content: {application/json: {schema: {$ref: "#/components/schemas/MaintenanceRequestPage"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /maintenance-requests/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      tags: [maintenance]
+      operationId: getMaintenanceRequest
+      responses:
+        "200": {description: Solicitud, content: {application/json: {schema: {$ref: "#/components/schemas/MaintenanceRequestDetail"}}}}
+        default: {$ref: "#/components/responses/Problem"}
+  /maintenance-requests/{id}/assignment:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      tags: [maintenance]
+      operationId: assignMaintenanceRequest
+      description: >-
+        Antes de asignar comprueba en lldap que el usuario exista y sea del grupo tecnicos, y reenvía solo
+        technicianUserId. Si no cumple, responde 422 TECHNICIAN_NOT_VALID. Si no puede comprobarlo, responde 503 y no
+        asigna.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [technicianUserId], properties: {technicianUserId: {type: string}}}}}
+      responses:
+        "200": {description: Solicitud asignada, content: {application/json: {schema: {$ref: "#/components/schemas/MaintenanceRequestDetail"}}}}
+        "422": {$ref: "#/components/responses/Problem"}
+        "503": {$ref: "#/components/responses/Problem"}
+        default: {$ref: "#/components/responses/Problem"}
+components:
+  parameters:
+    Id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    Page: {name: page, in: query, schema: {type: integer, minimum: 0, default: 0}}
+    Size: {name: size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+    OwnerUserId: {name: ownerUserId, in: query, schema: {type: string}}
+    TenantUserId: {name: tenantUserId, in: query, schema: {type: string}}
+    UnitId: {name: unitId, in: query, schema: {type: string, format: uuid}}
+    Campus: {name: campus, in: query, schema: {$ref: "#/components/schemas/Campus"}}
+  responses:
+    Problem:
+      description: Error en formato RFC 9457
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, detail, code, requestId, errors]
+      properties:
+        type: {type: string}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string}
+        instance: {type: string}
+        code: {type: string}
+        requestId: {type: string}
+        errors:
+          type: array
+          items: {type: object, required: [field, message], properties: {field: {type: string}, message: {type: string}}}
+    PageMetadata:
+      type: object
+      required: [page, size, total]
+      properties:
+        page: {type: integer}
+        size: {type: integer}
+        total: {type: integer, format: int64}
+    Session:
+      type: object
+      required: [userId, name, email, groups]
+      properties:
+        userId: {type: string}
+        name: {type: string}
+        email: {type: string}
+        groups: {type: array, items: {type: string}}
+    User:
+      type: object
+      required: [userId, name, email, groups]
+      properties:
+        userId: {type: string}
+        name: {type: string}
+        email: {type: string}
+        groups: {type: array, items: {type: string}}
+    UserPage:
+      allOf:
+        - {$ref: "#/components/schemas/PageMetadata"}
+        - {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/User"}}}}
+    Dashboard:
+      type: object
+      required: [units, overdue, maintenance]
+      properties:
+        units:
+          type: object
+          required: [total, available, leased, underRepair]
+          properties:
+            total: {type: integer}
+            available: {type: integer}
+            leased: {type: integer}
+            underRepair: {type: integer}
+        overdue:
+          type: object
+          required: [count, amount]
+          properties:
+            count: {type: integer}
+            amount: {type: integer, format: int64, description: Saldo pendiente de las cuentas en mora, en pesos}
+        maintenance:
+          type: object
+          required: [open, assigned, inProgress]
+          properties:
+            open: {type: integer}
+            assigned: {type: integer}
+            inProgress: {type: integer}
+    Campus: {type: string, enum: [INGENIERIA, MACARENA, TECNOLOGICA, VIVERO, ASAB, BOSA]}
+    UnitType: {type: string, enum: [ROOM, STUDIO, APARTMENT]}
+    UnitStatus: {type: string, enum: [AVAILABLE, LEASED, UNDER_REPAIR]}
+    LeaseStatus: {type: string, enum: [DRAFT, ACTIVE, TERMINATED, EXPIRED]}
+    DocumentKind: {type: string, enum: [CONTRACT, IDENTIFICATION, OTHER]}
+    InvoiceStatus: {type: string, enum: [PENDING, PARTIAL, PAID, OVERDUE]}
+    InvoiceConcept: {type: string, enum: [RENT, LATE_INTEREST, OTHER]}
+    PaymentMethod: {type: string, enum: [SIMULATED_TRANSFER, SIMULATED_CARD, SIMULATED_CASH]}
+    RequestStatus: {type: string, enum: [OPEN, ASSIGNED, IN_PROGRESS, CLOSED, CANCELLED]}
+    RequestCategory: {type: string, enum: [PLUMBING, ELECTRICAL, APPLIANCE, STRUCTURE, OTHER]}
+    RequestPriority: {type: string, enum: [LOW, MEDIUM, HIGH]}
+    AttachmentKind: {type: string, enum: [REPORT, EVIDENCE]}
+    Channel: {type: string, enum: [web, admin, bot]}
+    Period: {type: string, pattern: "^[0-9]{4}-[0-9]{2}$"}
+    BuildingInput:
+      type: object
+      required: [ownerUserId, name, address, city, campus]
+      properties:
+        ownerUserId: {type: string}
+        name: {type: string}
+        address: {type: string}
+        city: {type: string}
+        campus: {$ref: "#/components/schemas/Campus"}
+    Building:
+      allOf:
+        - {$ref: "#/components/schemas/BuildingInput"}
+        - {type: object, required: [id], properties: {id: {type: string, format: uuid}}}
+    BuildingPage:
+      allOf:
+        - {$ref: "#/components/schemas/PageMetadata"}
+        - {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/Building"}}}}
+    UnitInput:
+      type: object
+      required: [buildingId, code, type, areaM2, bedrooms, baseRent]
+      properties:
+        buildingId: {type: string, format: uuid}
+        code: {type: string}
+        type: {$ref: "#/components/schemas/UnitType"}
+        areaM2: {type: number}
+        bedrooms: {type: integer}
+        baseRent: {type: integer, format: int64}
+    UnitUpdate:
+      type: object
+      required: [code, type, areaM2, bedrooms, baseRent, version]
+      properties:
+        code: {type: string}
+        type: {$ref: "#/components/schemas/UnitType"}
+        areaM2: {type: number}
+        bedrooms: {type: integer}
+        baseRent: {type: integer, format: int64}
+        version: {type: integer, format: int64}
+    UnitStatusInput:
+      type: object
+      required: [status, version]
+      properties:
+        status: {type: string, enum: [AVAILABLE, UNDER_REPAIR]}
+        version: {type: integer, format: int64}
+    Unit:
+      type: object
+      required: [id, buildingId, buildingName, campus, ownerUserId, code, type, status, areaM2, bedrooms, baseRent, version]
+      properties:
+        id: {type: string, format: uuid}
+        buildingId: {type: string, format: uuid}
+        buildingName: {type: string}
+        campus: {$ref: "#/components/schemas/Campus"}
+        ownerUserId: {type: string}
+        code: {type: string}
+        type: {$ref: "#/components/schemas/UnitType"}
+        status: {$ref: "#/components/schemas/UnitStatus"}
+        areaM2: {type: number}
+        bedrooms: {type: integer}
+        baseRent: {type: integer, format: int64}
+        version: {type: integer, format: int64}
+    UnitDetail:
+      allOf:
+        - {$ref: "#/components/schemas/Unit"}
+        - {type: object, required: [photos], properties: {photos: {type: array, items: {$ref: "#/components/schemas/Photo"}}}}
+    UnitPage:
+      allOf:
+        - {$ref: "#/components/schemas/PageMetadata"}
+        - {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/Unit"}}}}
+    Photo:
+      type: object
+      required: [id, url, contentType]
+      properties:
+        id: {type: string, format: uuid}
+        url: {type: string}
+        contentType: {type: string}
+    PhotoInput:
+      type: object
+      required: [objectKey, contentType]
+      properties:
+        objectKey: {type: string}
+        contentType: {type: string, enum: [image/jpeg, image/png, image/webp]}
+    UploadInput:
+      type: object
+      required: [fileName, contentType]
+      properties:
+        fileName: {type: string}
+        contentType: {type: string}
+    Upload:
+      type: object
+      required: [uploadUrl, objectKey, expiresAt]
+      properties:
+        uploadUrl: {type: string}
+        objectKey: {type: string}
+        expiresAt: {type: string, format: date-time}
+    DownloadUrl:
+      type: object
+      required: [url, expiresAt]
+      properties:
+        url: {type: string}
+        expiresAt: {type: string, format: date-time}
+    Guarantor:
+      type: object
+      required: [fullName, documentNumber, phone, email]
+      properties:
+        fullName: {type: string}
+        documentNumber: {type: string}
+        phone: {type: string}
+        email: {type: string}
+    LeaseInput:
+      type: object
+      required: [unitId, tenantUserId, rentAmount, paymentDay, startDate, endDate, guarantors]
+      properties:
+        unitId: {type: string, format: uuid}
+        tenantUserId: {type: string}
+        rentAmount: {type: integer, format: int64}
+        paymentDay: {type: integer, minimum: 1, maximum: 28}
+        startDate: {type: string, format: date}
+        endDate: {type: string, format: date}
+        guarantors: {type: array, items: {$ref: "#/components/schemas/Guarantor"}}
+    Lease:
+      type: object
+      required: [id, unitId, unitCode, buildingName, tenantUserId, ownerUserId, rentAmount, paymentDay, startDate, endDate, status, version]
+      properties:
+        id: {type: string, format: uuid}
+        unitId: {type: string, format: uuid}
+        unitCode: {type: string}
+        buildingName: {type: string}
+        tenantUserId: {type: string}
+        ownerUserId: {type: string}
+        rentAmount: {type: integer, format: int64}
+        paymentDay: {type: integer}
+        startDate: {type: string, format: date}
+        endDate: {type: string, format: date}
+        status: {$ref: "#/components/schemas/LeaseStatus"}
+        version: {type: integer, format: int64}
+    LeaseDetail:
+      allOf:
+        - {$ref: "#/components/schemas/Lease"}
+        - type: object
+          required: [guarantors, documents, rentChanges]
+          properties:
+            guarantors: {type: array, items: {$ref: "#/components/schemas/Guarantor"}}
+            documents: {type: array, items: {$ref: "#/components/schemas/LeaseDocument"}}
+            rentChanges: {type: array, items: {$ref: "#/components/schemas/RentChange"}}
+    LeasePage:
+      allOf:
+        - {$ref: "#/components/schemas/PageMetadata"}
+        - {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/Lease"}}}}
+    TerminationInput:
+      type: object
+      required: [reason]
+      properties:
+        reason: {type: string}
+    RentIncreaseInput:
+      type: object
+      required: [ipcYear, effectiveDate]
+      properties:
+        ipcYear: {type: integer}
+        effectiveDate: {type: string, format: date}
+    RentChange:
+      type: object
+      required: [ipcYear, effectiveDate, previousAmount, newAmount]
+      properties:
+        ipcYear: {type: integer}
+        effectiveDate: {type: string, format: date}
+        previousAmount: {type: integer, format: int64}
+        newAmount: {type: integer, format: int64}
+    DocumentInput:
+      type: object
+      required: [kind, objectKey, fileName]
+      properties:
+        kind: {$ref: "#/components/schemas/DocumentKind"}
+        objectKey: {type: string}
+        fileName: {type: string}
+    LeaseDocument:
+      type: object
+      required: [id, kind, fileName, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {$ref: "#/components/schemas/DocumentKind"}
+        fileName: {type: string}
+        createdAt: {type: string, format: date-time}
+    IpcRate:
+      type: object
+      required: [year, percentage]
+      properties:
+        year: {type: integer}
+        percentage: {type: number}
+    LateFeeRate:
+      type: object
+      required: [validFrom, monthlyRate]
+      properties:
+        validFrom: {type: string, format: date}
+        monthlyRate: {type: number}
+    Invoice:
+      type: object
+      required: [id, leaseId, unitId, tenantUserId, ownerUserId, period, issueDate, dueDate, totalAmount, paidAmount, pendingAmount, status]
+      properties:
+        id: {type: string, format: uuid}
+        leaseId: {type: string, format: uuid}
+        unitId: {type: string, format: uuid}
+        tenantUserId: {type: string}
+        ownerUserId: {type: string}
+        period: {$ref: "#/components/schemas/Period"}
+        issueDate: {type: string, format: date}
+        dueDate: {type: string, format: date}
+        totalAmount: {type: integer, format: int64}
+        paidAmount: {type: integer, format: int64}
+        pendingAmount: {type: integer, format: int64}
+        status: {$ref: "#/components/schemas/InvoiceStatus"}
+    InvoiceItem:
+      type: object
+      required: [concept, description, amount]
+      properties:
+        concept: {$ref: "#/components/schemas/InvoiceConcept"}
+        description: {type: string}
+        amount: {type: integer, format: int64}
+    Payment:
+      type: object
+      required: [id, invoiceId, amount, method, reference, paidAt]
+      properties:
+        id: {type: string, format: uuid}
+        invoiceId: {type: string, format: uuid}
+        amount: {type: integer, format: int64}
+        method: {$ref: "#/components/schemas/PaymentMethod"}
+        reference: {type: string}
+        paidAt: {type: string, format: date-time}
+    InvoiceDetail:
+      allOf:
+        - {$ref: "#/components/schemas/Invoice"}
+        - type: object
+          required: [items, payments]
+          properties:
+            items: {type: array, items: {$ref: "#/components/schemas/InvoiceItem"}}
+            payments: {type: array, items: {$ref: "#/components/schemas/Payment"}}
+    InvoicePage:
+      allOf:
+        - {$ref: "#/components/schemas/PageMetadata"}
+        - {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/Invoice"}}}}
+    MaintenanceRequest:
+      type: object
+      required: [id, unitId, leaseId, tenantUserId, ownerUserId, category, priority, description, status, channel, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        unitId: {type: string, format: uuid}
+        leaseId: {type: string, format: uuid}
+        tenantUserId: {type: string}
+        ownerUserId: {type: string}
+        technicianUserId: {type: string}
+        category: {$ref: "#/components/schemas/RequestCategory"}
+        priority: {$ref: "#/components/schemas/RequestPriority"}
+        description: {type: string}
+        status: {$ref: "#/components/schemas/RequestStatus"}
+        channel: {$ref: "#/components/schemas/Channel"}
+        createdAt: {type: string, format: date-time}
+        closedAt: {type: string, format: date-time}
+    Attachment:
+      type: object
+      required: [id, kind, contentType, url]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {$ref: "#/components/schemas/AttachmentKind"}
+        contentType: {type: string}
+        url: {type: string}
+    StatusChange:
+      type: object
+      required: [toStatus, changedBy, changedAt]
+      properties:
+        fromStatus: {$ref: "#/components/schemas/RequestStatus"}
+        toStatus: {$ref: "#/components/schemas/RequestStatus"}
+        changedBy: {type: string}
+        note: {type: string}
+        changedAt: {type: string, format: date-time}
+    MaintenanceRequestDetail:
+      allOf:
+        - {$ref: "#/components/schemas/MaintenanceRequest"}
+        - type: object
+          required: [attachments, history]
+          properties:
+            closingNotes: {type: string}
+            attachments: {type: array, items: {$ref: "#/components/schemas/Attachment"}}
+            history: {type: array, items: {$ref: "#/components/schemas/StatusChange"}}
+    MaintenanceRequestPage:
+      allOf:
+        - {$ref: "#/components/schemas/PageMetadata"}
+        - {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/MaintenanceRequest"}}}}
